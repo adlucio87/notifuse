@@ -66,7 +66,7 @@ func convertBlockToMJMLWithErrorAndParsedData(block EmailBlock, indentLevel int,
 				// Only process Liquid when we have actual template data.
 				// When parsedData is nil or empty, preserve Liquid syntax for MJML export (issue #226).
 				if len(parsedData) > 0 {
-					processedContent, err := processLiquidContent(content, parsedData, block.GetID())
+					processedContent, err := processBlockContent(blockType, content, parsedData, block.GetID())
 					if err != nil {
 						// Return error instead of just logging
 						return "", fmt.Errorf("liquid processing failed for block %s: %v", block.GetID(), err)
@@ -81,7 +81,7 @@ func convertBlockToMJMLWithErrorAndParsedData(block EmailBlock, indentLevel int,
 			if blockType == MJMLComponentMjRaw || blockType == MJMLComponentMjText || blockType == MJMLComponentMjButton {
 				return fmt.Sprintf("%s<%s%s>%s</%s>", indent, tagName, attributeString, content, tagName), nil
 			} else {
-				return fmt.Sprintf("%s<%s%s>%s</%s>", indent, tagName, attributeString, escapeContent(content), tagName), nil
+				return fmt.Sprintf("%s<%s%s>%s</%s>", indent, tagName, attributeString, escapeRenderedContent(content, parsedData), tagName), nil
 			}
 		} else {
 			// Self-closing block or empty block
@@ -158,7 +158,7 @@ func convertBlockToMJMLWithParsedData(block EmailBlock, indentLevel int, templat
 				// Only process Liquid when we have actual template data.
 				// When parsedData is nil or empty, preserve Liquid syntax for MJML export (issue #226).
 				if len(parsedData) > 0 {
-					processedContent, err := processLiquidContent(content, parsedData, block.GetID())
+					processedContent, err := processBlockContent(blockType, content, parsedData, block.GetID())
 					if err != nil {
 						// Log error but continue with original content
 						fmt.Printf("Warning: Liquid processing failed for block %s: %v\n", block.GetID(), err)
@@ -173,7 +173,7 @@ func convertBlockToMJMLWithParsedData(block EmailBlock, indentLevel int, templat
 			if blockType == MJMLComponentMjRaw || blockType == MJMLComponentMjText || blockType == MJMLComponentMjButton {
 				return fmt.Sprintf("%s<%s%s>%s</%s>", indent, tagName, attributeString, content, tagName)
 			} else {
-				return fmt.Sprintf("%s<%s%s>%s</%s>", indent, tagName, attributeString, escapeContent(content), tagName)
+				return fmt.Sprintf("%s<%s%s>%s</%s>", indent, tagName, attributeString, escapeRenderedContent(content, parsedData), tagName)
 			}
 		} else {
 			// Self-closing block or empty block
@@ -266,7 +266,8 @@ func convertBlockToMJMLRaw(block EmailBlock, indentLevel int) string {
 	return fmt.Sprintf("%s\n%s\n%s", openTag, strings.Join(childrenMJML, "\n"), closeTag)
 }
 
-// ProcessLiquidTemplate processes Liquid templating in any content (public function)
+// ProcessLiquidTemplate processes Liquid templating in plain text, such as a subject.
+// The data is not escaped: never use it for the HTML of an email.
 func ProcessLiquidTemplate(content string, templateData map[string]interface{}, context string) (string, error) {
 	return processLiquidContent(content, templateData, context)
 }
@@ -285,8 +286,26 @@ func parseTemplateDataString(templateData string) (map[string]interface{}, error
 	return jsonData, nil
 }
 
-// processLiquidContent processes Liquid templating in content with security protections
+// processLiquidContent processes Liquid templating in plain text with security protections
 func processLiquidContent(content string, templateData map[string]interface{}, blockID string) (string, error) {
+	return renderLiquid(content, templateData, blockID, (*SecureLiquidEngine).RenderWithTimeout)
+}
+
+// processLiquidHTML is processLiquidContent for MJML and HTML: the data is escaped
+func processLiquidHTML(content string, templateData map[string]interface{}, blockID string) (string, error) {
+	return renderLiquid(content, templateData, blockID, (*SecureLiquidEngine).RenderHTMLWithTimeout)
+}
+
+// processBlockContent processes the Liquid of a block. The content of mj-title and mj-preview
+// is escaped as a whole when it is written, so only its braces are left to the caller.
+func processBlockContent(blockType MJMLComponentType, content string, templateData map[string]interface{}, blockID string) (string, error) {
+	if blockType == MJMLComponentMjTitle || blockType == MJMLComponentMjPreview {
+		return processLiquidContent(content, templateData, blockID)
+	}
+	return processLiquidHTML(content, templateData, blockID)
+}
+
+func renderLiquid(content string, templateData map[string]interface{}, blockID string, render func(*SecureLiquidEngine, string, map[string]interface{}) (string, error)) (string, error) {
 	// Check if content contains Liquid templating markup
 	if !strings.Contains(content, "{{") && !strings.Contains(content, "{%") {
 		return content, nil // No Liquid markup found, return original content
@@ -307,7 +326,7 @@ func processLiquidContent(content string, templateData map[string]interface{}, b
 	}
 
 	// Render the content with Liquid (with security protections)
-	renderedContent, err := engine.RenderWithTimeout(content, jsonData)
+	renderedContent, err := render(engine, content, jsonData)
 	if err != nil {
 		// Do not return the engine to the pool on error: on timeout the
 		// render goroutine is still running and still using the engine's
@@ -524,7 +543,7 @@ func processAttributeValue(value, attributeKey string, templateData map[string]i
 	hasLiquidSyntax := strings.Contains(value, "{{") || strings.Contains(value, "{%")
 
 	// Process liquid content for URL attributes
-	processedValue, err := processLiquidContent(value, templateData, fmt.Sprintf("%s.%s", blockID, attributeKey))
+	processedValue, err := processLiquidHTML(value, templateData, fmt.Sprintf("%s.%s", blockID, attributeKey))
 	if err != nil {
 		// If liquid processing fails, return original value and log warning
 		fmt.Printf("Warning: Liquid processing failed for attribute %s in block %s: %v\n", attributeKey, blockID, err)
@@ -597,6 +616,16 @@ func escapeContent(content string) string {
 	content = strings.ReplaceAll(content, "&", "&amp;")
 	content = strings.ReplaceAll(content, "<", "&#60;")
 	content = strings.ReplaceAll(content, ">", "&#62;")
+	return content
+}
+
+// escapeRenderedContent is escapeContent for text whose Liquid was already processed: with
+// template data, the braces left come from the data and must not be read as Liquid again.
+func escapeRenderedContent(content string, templateData map[string]interface{}) string {
+	content = escapeContent(content)
+	if len(templateData) > 0 {
+		content = braceEscaper.Replace(content)
+	}
 	return content
 }
 

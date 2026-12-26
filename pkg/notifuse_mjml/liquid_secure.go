@@ -27,6 +27,7 @@ type SecureLiquidEngine struct {
 func NewSecureLiquidEngine() *SecureLiquidEngine {
 	env := liquid.NewEnvironment()
 	tags.RegisterStandardTags(env)
+	_ = env.RegisterFilter(&emailFilters{})
 
 	return &SecureLiquidEngine{
 		timeout: DefaultRenderTimeout,
@@ -39,6 +40,7 @@ func NewSecureLiquidEngine() *SecureLiquidEngine {
 func NewSecureLiquidEngineWithOptions(timeout time.Duration, maxSize int) *SecureLiquidEngine {
 	env := liquid.NewEnvironment()
 	tags.RegisterStandardTags(env)
+	_ = env.RegisterFilter(&emailFilters{})
 
 	return &SecureLiquidEngine{
 		timeout: timeout,
@@ -47,8 +49,18 @@ func NewSecureLiquidEngineWithOptions(timeout time.Duration, maxSize int) *Secur
 	}
 }
 
-// RenderWithTimeout renders a Liquid template with timeout and size protection
+// RenderWithTimeout renders a Liquid template with timeout and size protection.
+// The output is plain text: for the HTML of an email use RenderHTMLWithTimeout.
 func (s *SecureLiquidEngine) RenderWithTimeout(content string, data map[string]interface{}) (string, error) {
+	return s.render(content, data, plainLiquidOutput)
+}
+
+// RenderHTMLWithTimeout is RenderWithTimeout with every Liquid output HTML-escaped.
+func (s *SecureLiquidEngine) RenderHTMLWithTimeout(content string, data map[string]interface{}) (string, error) {
+	return s.render(content, data, escapeLiquidOutput)
+}
+
+func (s *SecureLiquidEngine) render(content string, data map[string]interface{}, outputFilter func(interface{}) interface{}) (string, error) {
 	// Validate template size
 	if len(content) > s.maxSize {
 		return "", fmt.Errorf("template size (%d bytes) exceeds maximum allowed size (%d bytes)", len(content), s.maxSize)
@@ -79,8 +91,7 @@ func (s *SecureLiquidEngine) RenderWithTimeout(content string, data map[string]i
 			return
 		}
 
-		// Render the template (second parameter is 'assigns', pass nil)
-		rendered := tmpl.Render(data, nil)
+		rendered := tmpl.Render(data, &liquid.RenderOptions{GlobalFilter: outputFilter})
 		resultChan <- rendered
 	}()
 

@@ -44,7 +44,7 @@ var htmlEntityToCodepoint = map[string]int{
 // preprocessMjmlForXML preprocesses MJML string to fix common HTML vs XML incompatibilities
 // This is necessary because gomjml uses a strict XML parser
 func preprocessMjmlForXML(mjmlString string) string {
-	processed := mjmlString
+	processed := keepEscaped(mjmlString)
 
 	// Step 1: Convert HTML void tags to self-closing XML format
 	// HTML allows <br>, <hr>, <img>, etc. without closing slash
@@ -717,7 +717,7 @@ func CompileTemplate(req CompileTemplateRequest) (resp *CompileTemplateResponse,
 
 		// Process Liquid templates if template data is provided and PreserveLiquid is false
 		if !req.PreserveLiquid && len(req.TemplateData) > 0 {
-			processed, err := ProcessLiquidTemplate(mjmlString, req.TemplateData, "mjml-source")
+			processed, err := processLiquidHTML(mjmlString, req.TemplateData, "mjml-source")
 			if err != nil {
 				return &CompileTemplateResponse{
 					Success:        false,
@@ -815,7 +815,7 @@ func CompileTemplate(req CompileTemplateRequest) (resp *CompileTemplateResponse,
 	// Processes raw Liquid from mj-liquid blocks. Existing block content was already
 	// Liquid-processed per-block during tree walk, so the second pass is a no-op for them.
 	if req.MjmlSource == nil && !req.PreserveLiquid && len(req.TemplateData) > 0 && req.Channel != "web" {
-		processed, liquidErr := ProcessLiquidTemplate(mjmlString, req.TemplateData, "visual-editor-whole")
+		processed, liquidErr := processLiquidHTML(mjmlString, req.TemplateData, "visual-editor-whole")
 		if liquidErr != nil {
 			return &CompileTemplateResponse{
 				Success:        false,
@@ -944,14 +944,9 @@ func decodeHTMLEntitiesInURLAttributes(html string) string {
 		encodedURL := parts[2] // the URL with HTML entities
 		afterURL := parts[3]   // closing "
 
-		// Decode common HTML entities that appear in URLs
-		// Note: We only decode entities that are safe to decode in URL context
-		decodedURL := encodedURL
-		decodedURL = strings.ReplaceAll(decodedURL, "&amp;", "&")
-		decodedURL = strings.ReplaceAll(decodedURL, "&quot;", "\"")
-		decodedURL = strings.ReplaceAll(decodedURL, "&#39;", "'")
-		decodedURL = strings.ReplaceAll(decodedURL, "&lt;", "<")
-		decodedURL = strings.ReplaceAll(decodedURL, "&gt;", ">")
+		// A decoded quote or angle bracket would end the attribute, and whatever
+		// follows it would become markup: those are percent-encoded.
+		decodedURL := urlMarkupEncoder.Replace(unescapeEntities(encodedURL))
 
 		return beforeURL + decodedURL + afterURL
 	})
@@ -1014,10 +1009,8 @@ func TrackLinks(htmlString string, trackingSettings TrackingSettings) (updatedHT
 		//
 		// It buys no confidentiality, and none is claimed. With click tracking
 		// off there is no redirect at all and the token sits in the href as
-		// plain text; with it on, the /r/ token is obfuscation aimed at
-		// pixel-blockers, not a secret — crypto.EncryptTrackingToken uses a
-		// hardcoded key, so anyone with the source can read it back. The token
-		// is therefore readable by anyone who can read the email, which is
+		// plain text; with it on, whoever opens the /r/ link lands on it. The
+		// token is therefore readable by anyone who can read the email, which is
 		// acceptable because the email is addressed to that contact. The
 		// exposure that remains is forwarding: whoever receives the forward is
 		// taken for the original recipient until the token expires.
