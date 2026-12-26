@@ -1,3 +1,7 @@
+> **Unofficial fork.** This is a modified version of [Notifuse](https://github.com/Notifuse/notifuse) v39.1, the last
+> release under the AGPL-3.0, maintained for our own servers and not affiliated with Notifuse. It takes no code from
+> v40 or later, which has another license. The changes are listed in [FORK.md](FORK.md).
+
 # Notifuse
 
 [![Go Report Card](https://img.shields.io/badge/go%20report-A+-brightgreen.svg?style=flat)](https://goreportcard.com/report/github.com/Notifuse/notifuse)
