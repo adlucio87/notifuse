@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/lib/pq"
 	"strings"
 	"time"
 
@@ -347,6 +348,53 @@ func (r *MessageHistoryRepository) GetBySMTPMessageID(ctx context.Context, works
 		return nil, fmt.Errorf("failed to get message history by smtp_message_id: %w", err)
 	}
 	return message, nil
+}
+
+// FilterSent returns which of the given emails were really sent. The message is matched by its
+// id or by its Message-ID, the recipient regardless of the case.
+func (r *MessageHistoryRepository) FilterSent(ctx context.Context, workspaceID string, emails []domain.SentEmail) (map[domain.SentEmail]bool, error) {
+	sent := make(map[domain.SentEmail]bool)
+	ids := make([]string, 0, len(emails))
+	for _, email := range emails {
+		if email.MessageID != "" {
+			ids = append(ids, email.MessageID)
+		}
+	}
+	if len(ids) == 0 {
+		return sent, nil
+	}
+
+	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
+	}
+	rows, err := workspaceDB.QueryContext(ctx, `SELECT id, COALESCE(smtp_message_id, ''), contact_email FROM message_history
+		WHERE id = ANY($1) OR smtp_message_id = ANY($1)`, pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("failed to look up sent emails: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	known := make(map[domain.SentEmail]bool)
+	for rows.Next() {
+		var id, smtpMessageID, recipient string
+		if err := rows.Scan(&id, &smtpMessageID, &recipient); err != nil {
+			return nil, fmt.Errorf("failed to scan sent email: %w", err)
+		}
+		recipient = strings.ToLower(recipient)
+		known[domain.SentEmail{MessageID: id, Recipient: recipient}] = true
+		known[domain.SentEmail{MessageID: smtpMessageID, Recipient: recipient}] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to read sent emails: %w", err)
+	}
+
+	for _, email := range emails {
+		if email.MessageID != "" && known[domain.SentEmail{MessageID: email.MessageID, Recipient: strings.ToLower(email.Recipient)}] {
+			sent[email] = true
+		}
+	}
+	return sent, nil
 }
 
 // SetStatusesIfNotSet updates multiple message statuses in a single batch operation

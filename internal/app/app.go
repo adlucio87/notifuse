@@ -29,6 +29,7 @@ import (
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/Notifuse/notifuse/pkg/mailer"
 	"github.com/Notifuse/notifuse/pkg/ratelimiter"
+	"github.com/Notifuse/notifuse/pkg/safehttpclient"
 	"github.com/Notifuse/notifuse/pkg/smtp_bridge"
 	"github.com/Notifuse/notifuse/pkg/tracing"
 	webanalyticssdk "github.com/Notifuse/notifuse/web_analytics_sdk"
@@ -681,6 +682,16 @@ func (a *App) InitServices() error {
 		a.logger.Info("HTTP client wrapped with OpenCensus tracing")
 	}
 
+	// Members choose where webhooks go: they must not reach our internal network. In
+	// development the receiver is usually on localhost.
+	webhookClient := safehttpclient.New()
+	if a.config.IsDevelopment() {
+		webhookClient = &http.Client{Timeout: 10 * time.Second}
+	}
+	if a.config.Tracing.Enabled {
+		webhookClient = tracing.WrapHTTPClient(webhookClient)
+	}
+
 	// Initialize email provider services
 	a.postmarkService = service.NewPostmarkService(httpClient, a.authService, a.logger)
 	a.mailgunService = service.NewMailgunService(httpClient, a.authService, a.logger, a.config.WebhookEndpoint)
@@ -1110,7 +1121,7 @@ func (a *App) InitServices() error {
 		a.webhookDeliveryRepo,
 		a.workspaceRepo,
 		a.logger,
-		httpClient,
+		webhookClient,
 	)
 
 	// Initialize email queue worker for processing marketing emails (broadcasts & automations)
@@ -1152,6 +1163,7 @@ func (a *App) InitServices() error {
 		a.contactTimelineRepo,
 		a.logger,
 		a.config.APIEndpoint,
+		webhookClient,
 	)
 	a.automationScheduler = service.NewAutomationScheduler(
 		automationExecutor,

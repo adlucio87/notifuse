@@ -153,6 +153,13 @@ type LinkClickStats struct {
 	UniqueClicks int64  `json:"unique_clicks"` // messages that clicked this URL at least once
 }
 
+// SentEmail identifies an email by its message and its recipient. MessageID is the id of the
+// message history, or the Message-ID the recipient sees.
+type SentEmail struct {
+	MessageID string
+	Recipient string
+}
+
 // MessageHistoryRepository defines methods for message history persistence
 type MessageHistoryRepository interface {
 	// Create adds a new message history record
@@ -169,6 +176,10 @@ type MessageHistoryRepository interface {
 	// (for matching an inbound reply's In-Reply-To). Returns (nil, nil) when there
 	// is no match. Only id, contact_email and automation_id are populated.
 	GetBySMTPMessageID(ctx context.Context, workspaceID string, smtpMessageID string) (*MessageHistory, error)
+
+	// FilterSent returns which of the given emails were really sent, so that an event about
+	// any other can be ignored
+	FilterSent(ctx context.Context, workspaceID string, emails []SentEmail) (map[SentEmail]bool, error)
 
 	// ListMessages retrieves message history with cursor-based pagination and filtering
 	ListMessages(ctx context.Context, workspaceID string, secretKey string, params MessageListParams) ([]*MessageHistory, string, error)

@@ -93,6 +93,7 @@ func TestProcessWebhook_Success(t *testing.T) {
 
 		// Expect message history to be updated with the bounce status - using batch method
 		messageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+		expectEveryEmailSent(messageHistoryRepo)
 		messageHistoryRepo.EXPECT().SetStatusesIfNotSet(
 			gomock.Any(),
 			workspaceID,
@@ -166,6 +167,7 @@ func TestProcessWebhook_Success(t *testing.T) {
 
 		// Expect message history to be updated with the delivery status - using batch method
 		messageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+		expectEveryEmailSent(messageHistoryRepo)
 		messageHistoryRepo.EXPECT().SetStatusesIfNotSet(
 			gomock.Any(),
 			workspaceID,
@@ -210,6 +212,7 @@ func TestProcessWebhook_Success(t *testing.T) {
 
 		// Create service
 		messageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+		expectEveryEmailSent(messageHistoryRepo)
 		service := &InboundWebhookEventService{
 			repo:               repo,
 			authService:        authService,
@@ -260,6 +263,7 @@ func TestProcessWebhook_Success(t *testing.T) {
 
 		// Create service
 		messageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+		expectEveryEmailSent(messageHistoryRepo)
 		service := &InboundWebhookEventService{
 			repo:               repo,
 			authService:        authService,
@@ -305,6 +309,7 @@ func TestProcessWebhook_WorkspaceNotFound(t *testing.T) {
 
 	// Create service
 	messageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	expectEveryEmailSent(messageHistoryRepo)
 	service := &InboundWebhookEventService{
 		repo:               repo,
 		authService:        authService,
@@ -332,6 +337,7 @@ func TestNewInboundWebhookEventService(t *testing.T) {
 	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
 	contactRepo := mocks.NewMockContactRepository(ctrl)
 	messageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	expectEveryEmailSent(messageHistoryRepo)
 	automationRepo := mocks.NewMockAutomationRepository(ctrl)
 
 	service := NewInboundWebhookEventService(repo, authService, log, workspaceRepo, messageHistoryRepo, contactRepo, automationRepo)
@@ -364,6 +370,7 @@ func TestProcessSESWebhook(t *testing.T) {
 	log.EXPECT().Warn(gomock.Any()).AnyTimes()
 
 	messageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	expectEveryEmailSent(messageHistoryRepo)
 	service := &InboundWebhookEventService{
 		repo:               repo,
 		authService:        authService,
@@ -749,6 +756,7 @@ func TestProcessPostmarkWebhook(t *testing.T) {
 	contactRepo := mocks.NewMockContactRepository(ctrl)
 
 	messageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	expectEveryEmailSent(messageHistoryRepo)
 	service := &InboundWebhookEventService{
 		repo:               repo,
 		authService:        authService,
@@ -993,6 +1001,7 @@ func TestProcessSparkPostWebhook(t *testing.T) {
 	contactRepo := mocks.NewMockContactRepository(ctrl)
 
 	messageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	expectEveryEmailSent(messageHistoryRepo)
 	service := &InboundWebhookEventService{
 		repo:               repo,
 		authService:        authService,
@@ -1293,6 +1302,7 @@ func TestProcessMailgunWebhook(t *testing.T) {
 	contactRepo := mocks.NewMockContactRepository(ctrl)
 
 	messageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	expectEveryEmailSent(messageHistoryRepo)
 	service := &InboundWebhookEventService{
 		repo:               repo,
 		authService:        authService,
@@ -1513,6 +1523,7 @@ func TestProcessMailjetWebhook(t *testing.T) {
 	contactRepo := mocks.NewMockContactRepository(ctrl)
 
 	messageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	expectEveryEmailSent(messageHistoryRepo)
 	service := &InboundWebhookEventService{
 		repo:               repo,
 		authService:        authService,
@@ -1862,6 +1873,7 @@ func TestProcessSMTPWebhook(t *testing.T) {
 	contactRepo := mocks.NewMockContactRepository(ctrl)
 
 	messageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	expectEveryEmailSent(messageHistoryRepo)
 	service := &InboundWebhookEventService{
 		repo:               repo,
 		authService:        authService,
@@ -2020,6 +2032,7 @@ func TestProcessSendGridWebhook(t *testing.T) {
 	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
 	contactRepo := mocks.NewMockContactRepository(ctrl)
 	messageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	expectEveryEmailSent(messageHistoryRepo)
 
 	service := &InboundWebhookEventService{
 		repo:               repo,
@@ -2303,6 +2316,7 @@ func TestProcessWebhook_AdditionalScenarios(t *testing.T) {
 	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
 	contactRepo := mocks.NewMockContactRepository(ctrl)
 	messageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	expectEveryEmailSent(messageHistoryRepo)
 
 	service := &InboundWebhookEventService{
 		repo:               repo,
@@ -2522,6 +2536,7 @@ func TestProcessWebhook_UpdatesMessageHistory(t *testing.T) {
 	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
 	contactRepo := mocks.NewMockContactRepository(ctrl)
 	messageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	expectEveryEmailSent(messageHistoryRepo)
 
 	// Create service
 	service := &InboundWebhookEventService{
@@ -2607,6 +2622,7 @@ func TestProcessWebhook_UpdatesMessageHistoryWithMultipleEvents(t *testing.T) {
 	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
 	contactRepo := mocks.NewMockContactRepository(ctrl)
 	messageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	expectEveryEmailSent(messageHistoryRepo)
 
 	// Create service
 	service := &InboundWebhookEventService{
@@ -2736,6 +2752,7 @@ func newClassificationTestService(t *testing.T) (
 
 	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
 	messageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	expectEveryEmailSent(messageHistoryRepo)
 	contactRepo := mocks.NewMockContactRepository(ctrl)
 
 	service := &InboundWebhookEventService{
@@ -2956,6 +2973,7 @@ func TestListEvents(t *testing.T) {
 	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
 	contactRepo := mocks.NewMockContactRepository(ctrl)
 	messageHistoryRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	expectEveryEmailSent(messageHistoryRepo)
 
 	// Setup logging expectations
 	log.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(log).AnyTimes()
@@ -3253,4 +3271,77 @@ func TestInboundWebhookEventService_PermissionEnforcement(t *testing.T) {
 		assert.Nil(t, result)
 		assert.IsType(t, &domain.PermissionError{}, err)
 	})
+}
+
+// expectEveryEmailSent makes the events of a test be about emails that were sent.
+func expectEveryEmailSent(repo *mocks.MockMessageHistoryRepository) {
+	repo.EXPECT().FilterSent(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, _ string, emails []domain.SentEmail) (map[domain.SentEmail]bool, error) {
+			sent := make(map[domain.SentEmail]bool, len(emails))
+			for _, email := range emails {
+				sent[email] = true
+			}
+			return sent, nil
+		}).AnyTimes()
+}
+
+func TestProcessWebhook_IgnoresEventsOfEmailsNeverSent(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	repo := mocks.NewMockInboundWebhookEventRepository(ctrl)
+	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	historyRepo := mocks.NewMockMessageHistoryRepository(ctrl)
+	contactRepo := mocks.NewMockContactRepository(ctrl)
+	workspaceRepo.EXPECT().GetByID(gomock.Any(), "ws").Return(&domain.Workspace{
+		ID: "ws",
+		Integrations: []domain.Integration{{
+			ID:            "int",
+			EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSendGrid},
+		}},
+	}, nil)
+
+	victim := domain.SentEmail{MessageID: "forged", Recipient: "victim@example.com"}
+	bounced := domain.SentEmail{MessageID: "ours", Recipient: "bounced@example.com"}
+	historyRepo.EXPECT().FilterSent(gomock.Any(), "ws", []domain.SentEmail{victim, bounced}).
+		Return(map[domain.SentEmail]bool{bounced: true}, nil)
+
+	// Nothing about the victim is stored, recorded or marked
+	repo.EXPECT().StoreEvents(gomock.Any(), "ws", gomock.Len(1)).Return(nil)
+	historyRepo.EXPECT().SetStatusesIfNotSet(gomock.Any(), "ws", gomock.Len(1)).Return(nil)
+	contactRepo.EXPECT().MarkEmailsAsBounced(gomock.Any(), "ws", []string{"bounced@example.com"}, gomock.Any()).Return(nil)
+
+	service := &InboundWebhookEventService{
+		repo: repo, workspaceRepo: workspaceRepo, messageHistoryRepo: historyRepo,
+		contactRepo: contactRepo, logger: newEventTestLogger(ctrl),
+	}
+	event := func(email domain.SentEmail) string {
+		return `{"email":"` + email.Recipient + `","event":"bounce","type":"bounce","bounce_classification":"Invalid Address","status":"5.1.1","timestamp":1700000000,"notifuse_message_id":"` + email.MessageID + `"}`
+	}
+	payload := "[" + event(victim) + "," + event(bounced) + "]"
+	require.NoError(t, service.ProcessWebhook(context.Background(), "ws", "int", []byte(payload)))
+}
+
+func newEventTestLogger(ctrl *gomock.Controller) *pkgmocks.MockLogger {
+	log := pkgmocks.NewMockLogger(ctrl)
+	log.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(log).AnyTimes()
+	log.EXPECT().Warn(gomock.Any()).AnyTimes()
+	return log
+}
+
+func TestWebhookNode_RefusesInternalAddresses(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	reached := false
+	internal := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
+	defer internal.Close()
+
+	executor := NewWebhookNodeExecutor(newEventTestLogger(ctrl), safehttpclient.New())
+	_, err := executor.Execute(context.Background(), NodeExecutionParams{
+		Node:        &domain.AutomationNode{ID: "n", Config: map[string]interface{}{"url": internal.URL}},
+		Automation:  &domain.Automation{ID: "a"},
+		ContactData: &domain.Contact{Email: "ann@example.com"},
+	})
+	require.ErrorIs(t, err, safehttpclient.ErrPrivateIP)
+	require.False(t, reached)
 }

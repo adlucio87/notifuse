@@ -1106,9 +1106,10 @@ type WebhookNodeExecutor struct {
 }
 
 // NewWebhookNodeExecutor creates a new webhook node executor
-func NewWebhookNodeExecutor(log logger.Logger) *WebhookNodeExecutor {
+// The URL is chosen by a member: outside of development the client must refuse internal addresses.
+func NewWebhookNodeExecutor(log logger.Logger, httpClient *http.Client) *WebhookNodeExecutor {
 	return &WebhookNodeExecutor{
-		httpClient: &http.Client{Timeout: 30 * time.Second},
+		httpClient: httpClient,
 		logger:     log,
 	}
 }

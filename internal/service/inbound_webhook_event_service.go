@@ -317,8 +317,20 @@ func (s *InboundWebhookEventService) ProcessWebhook(ctx context.Context, workspa
 		return fmt.Errorf("failed to process webhook: %w", err)
 	}
 
-	// Store the event
-	// No authentication needed for webhook events as they come from external providers
+	// The endpoint is public and its URL is not secret: only events about an email that we
+	// sent to that address are believed.
+	events, err = s.keepEventsOfSentEmails(ctx, workspaceID, integrationID, events)
+	if err != nil {
+		// codecov:ignore:start
+		tracing.MarkSpanError(ctx, err)
+		// codecov:ignore:end
+		return err
+	}
+	if len(events) == 0 {
+		return nil
+	}
+
+	// Store the events
 	if err := s.repo.StoreEvents(ctx, workspaceID, events); err != nil {
 		// codecov:ignore:start
 		tracing.MarkSpanError(ctx, err)
@@ -427,6 +439,43 @@ func (s *InboundWebhookEventService) ProcessWebhook(ctx context.Context, workspa
 	}
 
 	return nil
+}
+
+// keepEventsOfSentEmails drops the events that name an email we never sent to that address.
+func (s *InboundWebhookEventService) keepEventsOfSentEmails(ctx context.Context, workspaceID, integrationID string, events []*domain.InboundWebhookEvent) ([]*domain.InboundWebhookEvent, error) {
+	if len(events) == 0 {
+		return nil, nil
+	}
+	emailOf := func(event *domain.InboundWebhookEvent) domain.SentEmail {
+		email := domain.SentEmail{Recipient: event.RecipientEmail}
+		if event.MessageID != nil {
+			email.MessageID = *event.MessageID
+		}
+		return email
+	}
+
+	emails := make([]domain.SentEmail, 0, len(events))
+	for _, event := range events {
+		emails = append(emails, emailOf(event))
+	}
+	sent, err := s.messageHistoryRepo.FilterSent(ctx, workspaceID, emails)
+	if err != nil {
+		return nil, fmt.Errorf("failed to check the emails of the webhook events: %w", err)
+	}
+
+	kept := make([]*domain.InboundWebhookEvent, 0, len(events))
+	for _, event := range events {
+		if sent[emailOf(event)] {
+			kept = append(kept, event)
+		}
+	}
+	if ignored := len(events) - len(kept); ignored > 0 {
+		s.logger.WithField("workspace_id", workspaceID).
+			WithField("integration_id", integrationID).
+			WithField("ignored", ignored).
+			Warn("Ignored webhook events about emails that were not sent")
+	}
+	return kept, nil
 }
 
 // dedupeStrings returns a new slice with duplicates removed, preserving the

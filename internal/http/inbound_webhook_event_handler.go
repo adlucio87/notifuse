@@ -147,6 +147,9 @@ func (h *InboundWebhookEventHandler) handleIncomingReply(w http.ResponseWriter, 
 	})
 }
 
+// maxProviderEventBytes is far above the batches that providers send
+const maxProviderEventBytes = 5 << 20
+
 // handleIncomingWebhook handles incoming webhook events from email providers
 func (h *InboundWebhookEventHandler) handleIncomingWebhook(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -177,6 +180,7 @@ func (h *InboundWebhookEventHandler) handleIncomingWebhook(w http.ResponseWriter
 		Info("Received webhook event")
 
 	// Read and parse the request body
+	r.Body = http.MaxBytesReader(w, r.Body, maxProviderEventBytes)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		h.logger.WithField("error", err.Error()).Error("Failed to read webhook request body")

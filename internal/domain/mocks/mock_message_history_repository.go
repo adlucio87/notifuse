@@ -124,6 +124,21 @@ func (mr *MockMessageHistoryRepositoryMockRecorder) GetByExternalID(arg0, arg1, 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetByExternalID", reflect.TypeOf((*MockMessageHistoryRepository)(nil).GetByExternalID), arg0, arg1, arg2, arg3)
 }
 
+// FilterSent mocks base method.
+func (m *MockMessageHistoryRepository) FilterSent(arg0 context.Context, arg1 string, arg2 []domain.SentEmail) (map[domain.SentEmail]bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "FilterSent", arg0, arg1, arg2)
+	ret0, _ := ret[0].(map[domain.SentEmail]bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// FilterSent indicates an expected call of FilterSent.
+func (mr *MockMessageHistoryRepositoryMockRecorder) FilterSent(arg0, arg1, arg2 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FilterSent", reflect.TypeOf((*MockMessageHistoryRepository)(nil).FilterSent), arg0, arg1, arg2)
+}
+
 // GetBySMTPMessageID mocks base method.
 func (m *MockMessageHistoryRepository) GetBySMTPMessageID(arg0 context.Context, arg1, arg2 string) (*domain.MessageHistory, error) {
 	m.ctrl.T.Helper()

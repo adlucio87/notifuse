@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
@@ -36,6 +37,7 @@ func NewAutomationExecutor(
 	timelineRepo domain.ContactTimelineRepository,
 	log logger.Logger,
 	apiEndpoint string,
+	webhookClient *http.Client,
 ) *AutomationExecutor {
 	qb := NewQueryBuilder()
 
@@ -48,7 +50,7 @@ func NewAutomationExecutor(
 		domain.NodeTypeAddToList:        NewAddToListNodeExecutor(contactListRepo),
 		domain.NodeTypeRemoveFromList:   NewRemoveFromListNodeExecutor(contactListRepo),
 		domain.NodeTypeABTest:           NewABTestNodeExecutor(),
-		domain.NodeTypeWebhook:          NewWebhookNodeExecutor(log),
+		domain.NodeTypeWebhook:          NewWebhookNodeExecutor(log, webhookClient),
 		domain.NodeTypeListStatusBranch: NewListStatusBranchNodeExecutor(contactListRepo),
 	}
 

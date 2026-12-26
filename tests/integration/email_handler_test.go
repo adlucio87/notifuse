@@ -153,11 +153,7 @@ func testEmailHandlerClickRedirection(t *testing.T, suite *testutil.IntegrationT
 		require.NoError(t, err)
 		defer func() { _ = resp.Body.Close() }()
 
-		// Should redirect even with partial parameters
-		assert.Equal(t, http.StatusSeeOther, resp.StatusCode)
-
-		location := resp.Header.Get("Location")
-		assert.Equal(t, redirectURL, location)
+		assertLeavingPage(t, resp, redirectURL)
 	})
 }
 
@@ -432,7 +428,7 @@ func testBotDetectionClickTracking(t *testing.T, suite *testutil.IntegrationTest
 		},
 	}
 
-	t.Run("bot user-agent not tracked but redirects", func(t *testing.T) {
+	t.Run("bot user-agent not tracked but shows the page", func(t *testing.T) {
 		redirectURL := "https://example.com/bot-test"
 		messageID := "msg-bot-test"
 		workspaceID := "ws-bot-test"
@@ -456,17 +452,14 @@ func testBotDetectionClickTracking(t *testing.T, suite *testutil.IntegrationTest
 		require.NoError(t, err)
 		defer func() { _ = resp.Body.Close() }()
 
-		// Should still redirect properly (bot gets redirected)
-		assert.Equal(t, http.StatusSeeOther, resp.StatusCode)
-		location := resp.Header.Get("Location")
-		assert.Equal(t, redirectURL, location)
+		assertLeavingPage(t, resp, redirectURL)
 
 		// Note: We can't directly verify the click wasn't recorded without
 		// querying the database, but the behavior is that bots get redirected
 		// without recording. The unit tests verify the logic.
 	})
 
-	t.Run("fast click not tracked but redirects (< 7 seconds)", func(t *testing.T) {
+	t.Run("fast click not tracked but shows the page (< 7 seconds)", func(t *testing.T) {
 		redirectURL := "https://example.com/fast-click"
 		messageID := "msg-fast-click"
 		workspaceID := "ws-fast-click"
@@ -491,13 +484,10 @@ func testBotDetectionClickTracking(t *testing.T, suite *testutil.IntegrationTest
 		require.NoError(t, err)
 		defer func() { _ = resp.Body.Close() }()
 
-		// Should still redirect properly (fast clicks get redirected)
-		assert.Equal(t, http.StatusSeeOther, resp.StatusCode)
-		location := resp.Header.Get("Location")
-		assert.Equal(t, redirectURL, location)
+		assertLeavingPage(t, resp, redirectURL)
 	})
 
-	t.Run("human user-agent with proper timing redirects", func(t *testing.T) {
+	t.Run("human user-agent with proper timing", func(t *testing.T) {
 		redirectURL := "https://example.com/human-click"
 		messageID := "msg-human-click"
 		workspaceID := "ws-human-click"
@@ -522,10 +512,7 @@ func testBotDetectionClickTracking(t *testing.T, suite *testutil.IntegrationTest
 		require.NoError(t, err)
 		defer func() { _ = resp.Body.Close() }()
 
-		// Should redirect properly
-		assert.Equal(t, http.StatusSeeOther, resp.StatusCode)
-		location := resp.Header.Get("Location")
-		assert.Equal(t, redirectURL, location)
+		assertLeavingPage(t, resp, redirectURL)
 	})
 
 	t.Run("empty user-agent treated as bot", func(t *testing.T) {
@@ -551,10 +538,7 @@ func testBotDetectionClickTracking(t *testing.T, suite *testutil.IntegrationTest
 		require.NoError(t, err)
 		defer func() { _ = resp.Body.Close() }()
 
-		// Should still redirect properly (bot gets redirected)
-		assert.Equal(t, http.StatusSeeOther, resp.StatusCode)
-		location := resp.Header.Get("Location")
-		assert.Equal(t, redirectURL, location)
+		assertLeavingPage(t, resp, redirectURL)
 	})
 
 	t.Run("email security scanner patterns", func(t *testing.T) {
@@ -587,10 +571,7 @@ func testBotDetectionClickTracking(t *testing.T, suite *testutil.IntegrationTest
 				require.NoError(t, err)
 				defer func() { _ = resp.Body.Close() }()
 
-				// Email scanners should still get redirected
-				assert.Equal(t, http.StatusSeeOther, resp.StatusCode)
-				location := resp.Header.Get("Location")
-				assert.Equal(t, redirectURL, location)
+				assertLeavingPage(t, resp, redirectURL)
 			})
 		}
 	})
@@ -616,10 +597,7 @@ func testBotDetectionClickTracking(t *testing.T, suite *testutil.IntegrationTest
 		require.NoError(t, err)
 		defer func() { _ = resp.Body.Close() }()
 
-		// Should still work (time check is skipped if no ts parameter)
-		assert.Equal(t, http.StatusSeeOther, resp.StatusCode)
-		location := resp.Header.Get("Location")
-		assert.Equal(t, redirectURL, location)
+		assertLeavingPage(t, resp, redirectURL)
 	})
 }
 
@@ -944,8 +922,7 @@ func TestEmailHandler_EncryptedTracking(t *testing.T) {
 		require.NoError(t, err)
 		defer func() { _ = resp.Body.Close() }()
 
-		assert.Equal(t, http.StatusSeeOther, resp.StatusCode)
-		assert.Equal(t, redirectURL, resp.Header.Get("Location"))
+		assertLeavingPage(t, resp, redirectURL)
 	})
 }
 
@@ -1071,8 +1048,8 @@ func TestEmailHandler_ConcurrentRequests(t *testing.T) {
 				}
 				_ = resp.Body.Close()
 
-				if resp.StatusCode != http.StatusSeeOther {
-					results <- fmt.Errorf("expected status 303, got %d", resp.StatusCode)
+				if resp.StatusCode != http.StatusOK {
+					results <- fmt.Errorf("expected status 200, got %d", resp.StatusCode)
 					return
 				}
 
@@ -1134,4 +1111,14 @@ func TestEmailHandler_ConcurrentRequests(t *testing.T) {
 			assert.NoError(t, err, "Concurrent open tracking request %d should succeed", i)
 		}
 	})
+}
+
+// assertLeavingPage checks that an unsigned link names its destination and does not redirect.
+func assertLeavingPage(t *testing.T, resp *http.Response, destination string) {
+	t.Helper()
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Empty(t, resp.Header.Get("Location"))
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.Contains(t, string(body), destination)
 }
