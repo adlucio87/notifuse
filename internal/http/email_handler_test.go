@@ -262,86 +262,54 @@ func TestEmailHandler_HandleTestEmailProvider(t *testing.T) {
 }
 
 func TestEmailHandler_HandleClickRedirection(t *testing.T) {
-	tests := []struct {
-		name               string
-		queryParams        map[string]string
-		setupExpectations  func(*mocks.MockEmailServiceInterface)
-		expectedStatusCode int
-		expectedRedirectTo string
-		expectedBody       string
-	}{
-		{
-			name: "Success with all parameters",
-			queryParams: map[string]string{
-				"mid": "message-123",
-				"wid": "workspace-123",
-				"url": "https://example.com",
-				"ts":  strconv.FormatInt(time.Now().Add(-10*time.Second).Unix(), 10), // 10 seconds ago
-			},
-			setupExpectations: func(mockEmailService *mocks.MockEmailServiceInterface) {
-				// Legacy /visit URLs are forgeable query params: aggregate-only
-				mockEmailService.EXPECT().
-					VisitLink(gomock.Any(), "message-123", "workspace-123", "", gomock.Any()).
-					Return(nil)
-			},
-			expectedStatusCode: http.StatusSeeOther,
-			expectedRedirectTo: "https://example.com",
-		},
-		{
-			name: "Missing message ID or workspace ID",
-			queryParams: map[string]string{
-				"url": "https://example.com",
-			},
-			setupExpectations:  func(*mocks.MockEmailServiceInterface) {},
-			expectedStatusCode: http.StatusSeeOther,
-			expectedRedirectTo: "https://example.com",
-		},
-		{
-			name:               "Missing URL parameter",
-			queryParams:        map[string]string{},
-			setupExpectations:  func(*mocks.MockEmailServiceInterface) {},
-			expectedStatusCode: http.StatusBadRequest,
-			expectedBody:       "Missing redirect URL\n",
-		},
+	visit := func(t *testing.T, params map[string]string) *httptest.ResponseRecorder {
+		t.Helper()
+		// The mock expects no call: an unsigned link never records a click
+		_, _, handler, _ := setupEmailHandlerTest(t)
+		req := httptest.NewRequest(http.MethodGet, "/visit", nil)
+		q := req.URL.Query()
+		for key, value := range params {
+			q.Add(key, value)
+		}
+		req.URL.RawQuery = q.Encode()
+		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0")
+		w := httptest.NewRecorder()
+		handler.handleClickRedirection(w, req)
+		assert.Empty(t, w.Header().Get("Location"), "an unsigned link must never redirect")
+		return w
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Setup - create fresh mocks for each test case
-			mockEmailService, _, handler, _ := setupEmailHandlerTest(t)
+	t.Run("names the destination and lets the visitor decide", func(t *testing.T) {
+		w := visit(t, map[string]string{
+			"mid": "message-123", "wid": "workspace-123", "url": "https://example.com/a?b=1&c=2",
+		})
+		assert.Equal(t, http.StatusOK, w.Code)
+		assert.Contains(t, w.Body.String(), "<strong>example.com</strong>")
+		assert.Contains(t, w.Body.String(), `href="https://example.com/a?b=1&amp;c=2"`)
+		assert.Contains(t, w.Header().Get("Content-Security-Policy"), "default-src 'none'")
+	})
 
-			// Setup request
-			req := httptest.NewRequest(http.MethodGet, "/visit", nil)
-			q := req.URL.Query()
-			for key, value := range tt.queryParams {
-				q.Add(key, value)
-			}
-			req.URL.RawQuery = q.Encode()
-			// Set a normal browser user-agent to pass bot detection
-			req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0")
+	t.Run("shows the real host, not the user info", func(t *testing.T) {
+		w := visit(t, map[string]string{"url": "https://bank.example@evil.test/"})
+		assert.Contains(t, w.Body.String(), "<strong>evil.test</strong>")
+	})
 
-			// Setup expectations
-			tt.setupExpectations(mockEmailService)
+	t.Run("does not write markup from the link", func(t *testing.T) {
+		w := visit(t, map[string]string{"url": `https://example.com/"><script>alert(1)</script>`})
+		assert.NotContains(t, w.Body.String(), "<script>")
+	})
 
-			// Create response recorder
-			w := httptest.NewRecorder()
-
-			// Call the handler
-			handler.handleClickRedirection(w, req.WithContext(context.Background()))
-
-			// Assertions
-			assert.Equal(t, tt.expectedStatusCode, w.Code)
-
-			if tt.expectedRedirectTo != "" {
-				location := w.Header().Get("Location")
-				assert.Equal(t, tt.expectedRedirectTo, location)
-			}
-
-			if tt.expectedBody != "" {
-				assert.Equal(t, tt.expectedBody, w.Body.String())
-			}
+	for _, destination := range []string{"javascript:alert(1)", "data:text/html,x", "//evil.test", "/console", "https://"} {
+		t.Run("refuses "+destination, func(t *testing.T) {
+			assert.Equal(t, http.StatusBadRequest, visit(t, map[string]string{"url": destination}).Code)
 		})
 	}
+
+	t.Run("missing URL", func(t *testing.T) {
+		w := visit(t, nil)
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.Equal(t, "Missing redirect URL\n", w.Body.String())
+	})
 }
 
 func TestEmailHandler_HandleEncryptedClick(t *testing.T) {

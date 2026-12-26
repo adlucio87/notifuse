@@ -53,7 +53,7 @@ func testEmailHandlerClickRedirection(t *testing.T, suite *testutil.IntegrationT
 	baseURL := suite.ServerManager.GetURL()
 	client := &http.Client{}
 
-	t.Run("redirect with all parameters", func(t *testing.T) {
+	t.Run("unsigned link asks before leaving", func(t *testing.T) {
 		// Test with all required parameters
 		redirectURL := "https://example.com/test"
 		messageID := "msg-123"
@@ -78,15 +78,16 @@ func testEmailHandlerClickRedirection(t *testing.T, suite *testutil.IntegrationT
 		require.NoError(t, err)
 		defer func() { _ = resp.Body.Close() }()
 
-		// Should redirect with 303 See Other
-		assert.Equal(t, http.StatusSeeOther, resp.StatusCode)
+		// Anyone can write this link: the destination is named, never followed
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
 
-		// Check redirect location
-		location := resp.Header.Get("Location")
-		assert.Equal(t, redirectURL, location)
+		assert.Empty(t, resp.Header.Get("Location"))
+		body, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		assert.Contains(t, string(body), redirectURL)
 	})
 
-	t.Run("redirect without tracking parameters", func(t *testing.T) {
+	t.Run("unsigned link without tracking parameters asks too", func(t *testing.T) {
 		redirectURL := "https://example.com/notrack"
 
 		visitURL := fmt.Sprintf("%s/visit?url=%s",
@@ -106,11 +107,12 @@ func testEmailHandlerClickRedirection(t *testing.T, suite *testutil.IntegrationT
 		require.NoError(t, err)
 		defer func() { _ = resp.Body.Close() }()
 
-		// Should still redirect even without tracking parameters
-		assert.Equal(t, http.StatusSeeOther, resp.StatusCode)
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
 
-		location := resp.Header.Get("Location")
-		assert.Equal(t, redirectURL, location)
+		assert.Empty(t, resp.Header.Get("Location"))
+		body, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		assert.Contains(t, string(body), redirectURL)
 	})
 
 	t.Run("missing redirect URL", func(t *testing.T) {

@@ -148,62 +148,15 @@ func (h *EmailHandler) handleTestEmailProvider(w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// handleClickRedirection serves the unsigned links /visit?url=...: nothing proves that we wrote
+// them, so no click is recorded and the visitor confirms the destination.
 func (h *EmailHandler) handleClickRedirection(w http.ResponseWriter, r *http.Request) {
-	// Get the message id (mid) and workspace id (wid) from the query parameters
-	messageID := r.URL.Query().Get("mid")
-	workspaceID := r.URL.Query().Get("wid")
 	redirectTo := r.URL.Query().Get("url")
-
-	// Check if URL is provided, show error if missing
 	if redirectTo == "" {
 		http.Error(w, "Missing redirect URL", http.StatusBadRequest)
 		return
 	}
-
-	// redirect to the url if mid and wid are present
-	if messageID == "" || workspaceID == "" {
-		http.Redirect(w, r, redirectTo, http.StatusSeeOther)
-		return
-	}
-
-	// Bot detection: check time and user agent before recording
-	shouldRecord := true
-	userAgent := r.Header.Get("User-Agent")
-
-	// Check if bot based on user agent
-	if botdetection.IsBotUserAgent(userAgent) {
-		shouldRecord = false
-		h.logger.WithField("user_agent", userAgent).Debug("Bot detected by user agent - not recording click")
-	}
-
-	// Check if click is too fast (< 7 seconds) using timestamp from URL
-	if shouldRecord {
-		tsParam := r.URL.Query().Get("ts")
-		if tsParam != "" {
-			sentTimestamp, err := strconv.ParseInt(tsParam, 10, 64)
-			if err == nil {
-				sentAt := time.Unix(sentTimestamp, 0)
-				timeSinceSent := time.Since(sentAt)
-				if timeSinceSent < 7*time.Second {
-					shouldRecord = false
-					h.logger.WithFields(map[string]interface{}{
-						"time_since_sent": timeSinceSent.Seconds(),
-						"message_id":      messageID,
-					}).Debug("Click too fast - not recording (likely bot)")
-				}
-			}
-		}
-	}
-
-	// Record click only if it passes bot detection.
-	// The legacy /visit URL comes from forgeable query params, so the clicked
-	// URL is never recorded per-link (aggregate-only).
-	if shouldRecord {
-		_ = h.emailService.VisitLink(r.Context(), messageID, workspaceID, "", r.Host)
-	}
-
-	// Always redirect regardless of whether we recorded
-	http.Redirect(w, r, redirectTo, http.StatusSeeOther)
+	writeLeavingPage(w, redirectTo)
 }
 
 func (h *EmailHandler) handleOpens(w http.ResponseWriter, r *http.Request) {

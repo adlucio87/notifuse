@@ -10,15 +10,36 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"sync/atomic"
 
 	"golang.org/x/crypto/bcrypt"
 )
 
-// trackingObfuscationKey is a hardcoded key used to obfuscate tracking URL parameters.
-// This is NOT for security — the data (workspace ID, message ID, timestamp) is not sensitive.
-// The purpose is to make tracking URLs opaque to automated pixel blockers that pattern-match
-// on query parameters like ?mid=...&wid=...&ts=...
-const trackingObfuscationKey = "nf-tracking-obfuscation-2024"
+// trackingKey encrypts and authenticates the tokens of the tracked links. A link sends the
+// visitor wherever its token says, so only this instance may be able to write one.
+//
+// Until SetTrackingSecret is called the key is random: tokens work within the process, and a
+// missing call can never leave the links open to forgery.
+var trackingKey atomic.Pointer[string]
+
+func init() {
+	random := make([]byte, 32)
+	if _, err := io.ReadFull(rand.Reader, random); err != nil {
+		panic(fmt.Sprintf("crypto: no randomness for the tracking key: %v", err))
+	}
+	key := hex.EncodeToString(random)
+	trackingKey.Store(&key)
+}
+
+// SetTrackingSecret derives the key of the tracked links from the SECRET_KEY of the instance,
+// so that they survive a restart. An empty secret is ignored.
+func SetTrackingSecret(secretKey string) {
+	if secretKey == "" {
+		return
+	}
+	key := ComputeHMAC256([]byte("notifuse tracked links v1"), secretKey)
+	trackingKey.Store(&key)
+}
 
 // func ComputeHMAC256FromInterface(toSign interface{}, secretKey string) (signature string, err error) {
 
@@ -159,11 +180,11 @@ func DecryptFromHexString(str string, passphrase string) (string, error) {
 }
 
 // EncryptTrackingToken encrypts a plaintext string into a URL-safe token using AES-256-GCM
-// with the hardcoded obfuscation key. Returns a base64 RawURLEncoding string (no padding).
+// with the tracking key of this instance. Returns a base64 RawURLEncoding string (no padding).
 func EncryptTrackingToken(plaintext string) (string, error) {
 	data := []byte(plaintext)
 
-	block, err := aes.NewCipher(Sha256Hash(trackingObfuscationKey))
+	block, err := aes.NewCipher(Sha256Hash(*trackingKey.Load()))
 	if err != nil {
 		return "", fmt.Errorf("EncryptTrackingToken cipher error: %w", err)
 	}
@@ -183,7 +204,7 @@ func EncryptTrackingToken(plaintext string) (string, error) {
 }
 
 // DecryptTrackingToken decrypts a URL-safe token back to plaintext using AES-256-GCM
-// with the hardcoded obfuscation key.
+// with the tracking key of this instance.
 func DecryptTrackingToken(token string) (string, error) {
 	if token == "" {
 		return "", fmt.Errorf("DecryptTrackingToken empty token")
@@ -194,7 +215,7 @@ func DecryptTrackingToken(token string) (string, error) {
 		return "", fmt.Errorf("DecryptTrackingToken base64 decode error: %w", err)
 	}
 
-	plaintext, err := Decrypt(data, trackingObfuscationKey)
+	plaintext, err := Decrypt(data, *trackingKey.Load())
 	if err != nil {
 		return "", fmt.Errorf("DecryptTrackingToken decrypt error: %w", err)
 	}

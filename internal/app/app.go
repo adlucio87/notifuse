@@ -23,6 +23,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/service/broadcast"
 	"github.com/Notifuse/notifuse/internal/service/queue"
 	"github.com/Notifuse/notifuse/pkg/cache"
+	"github.com/Notifuse/notifuse/pkg/crypto"
 	pkgDatabase "github.com/Notifuse/notifuse/pkg/database"
 	"github.com/Notifuse/notifuse/pkg/geoip"
 	"github.com/Notifuse/notifuse/pkg/logger"
@@ -466,6 +467,9 @@ func (a *App) InitRepositories() error {
 
 // InitServices initializes all application services
 func (a *App) InitServices() error {
+	// Before anything can send an email or open a tracked link
+	crypto.SetTrackingSecret(a.config.Security.SecretKey)
+
 	// Initialize event bus first
 	a.eventBus = domain.NewInMemoryEventBus()
 

@@ -548,3 +548,47 @@ func TestMagicCodeIntegration(t *testing.T) {
 		t.Error("VerifyMagicCode() incorrectly verified with wrong secret key")
 	}
 }
+
+func TestTrackingToken_OnlyTheInstanceCanWriteOne(t *testing.T) {
+	previous := trackingKey.Load()
+	defer trackingKey.Store(previous)
+
+	SetTrackingSecret("secret-a")
+	token, err := EncryptTrackingToken("m\nw\n1\nhttps://example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A restart with the same secret keeps the links working
+	SetTrackingSecret("secret-a")
+	if _, err := DecryptTrackingToken(token); err != nil {
+		t.Errorf("token refused after a restart: %v", err)
+	}
+
+	// An empty secret must not replace the key
+	SetTrackingSecret("")
+	if _, err := DecryptTrackingToken(token); err != nil {
+		t.Errorf("an empty secret changed the key: %v", err)
+	}
+
+	SetTrackingSecret("secret-b")
+	if _, err := DecryptTrackingToken(token); err == nil {
+		t.Error("a token of another instance was accepted")
+	}
+
+	// The key that used to be in the source code, readable by anyone
+	forged, err := encryptWithOldPublicKey("m\nw\n1\nhttps://evil.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DecryptTrackingToken(forged); err == nil {
+		t.Error("a token made with the public key was accepted")
+	}
+}
+
+func encryptWithOldPublicKey(plaintext string) (string, error) {
+	public, current := "nf-tracking-obfuscation-2024", trackingKey.Load()
+	trackingKey.Store(&public)
+	defer trackingKey.Store(current)
+	return EncryptTrackingToken(plaintext)
+}
