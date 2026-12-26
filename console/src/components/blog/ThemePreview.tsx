@@ -107,7 +107,8 @@ export function ThemePreview({ files, workspace, view }: ThemePreviewProps) {
             background: '#ffffff'
           }}
           title="Blog Preview"
-          sandbox="allow-same-origin allow-scripts"
+          // Without allow-same-origin: the scripts of a theme must not reach the console session
+          sandbox="allow-scripts"
         />
       )}
     </div>

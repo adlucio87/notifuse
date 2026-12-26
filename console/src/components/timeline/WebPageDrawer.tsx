@@ -3,6 +3,7 @@ import { useLingui } from '@lingui/react/macro'
 import { Drawer, Button, Typography, Alert, Spin, Tooltip } from 'antd'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faArrowUpRightFromSquare } from '@fortawesome/free-solid-svg-icons'
+import { isExternalWebUrl } from '../../utils/safeHtml'
 
 const { Text } = Typography
 
@@ -34,8 +35,10 @@ interface WebPageDrawerProps {
  * the address and a way out to a real tab come first, and the preview is a bonus
  * underneath.
  */
-export function WebPageDrawer({ open, url, onClose }: WebPageDrawerProps) {
+export function WebPageDrawer({ open, url: visitedUrl, onClose }: WebPageDrawerProps) {
   const { t } = useLingui()
+  // The address comes from the visit itself, so whoever sent the visit chose it.
+  const url = visitedUrl && isExternalWebUrl(visitedUrl) ? visitedUrl : null
   const [state, setState] = React.useState<'loading' | 'loaded' | 'blocked'>('loading')
 
   React.useEffect(() => {
@@ -101,8 +104,9 @@ export function WebPageDrawer({ open, url, onClose }: WebPageDrawerProps) {
                 title={t`Website preview`}
                 className="w-full h-full"
                 // No allow-top-navigation: a framed page must not be able to
-                // move the console out from under whoever opened it.
-                sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
+                // move the console out from under whoever opened it. Nor forms,
+                // popups or its own origin: the page may not be ours.
+                sandbox="allow-scripts"
                 referrerPolicy="no-referrer"
                 onLoad={() => setState('loaded')}
               />

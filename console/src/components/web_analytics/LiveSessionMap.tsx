@@ -5,6 +5,7 @@ import { Spin } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 import { PRIMARY_COLOR } from './lib/types'
 import worldGeoJson from './lib/worldGeo.json'
+import { escapeTooltipHTML } from './lib/annotations'
 
 // Same lazy registration as CountryMapView: parsing the 240 KB collection is
 // only worth it once a map is actually on screen.
@@ -74,7 +75,7 @@ export function LiveSessionMap(props: LiveSessionMapProps): ReactNode {
         formatter: (params: TooltipParams) => {
           if (!params.value) return ''
           const sessions = params.value[2]
-          return `${params.name}: ${sessions}`
+          return `${escapeTooltipHTML(params.name ?? '')}: ${sessions}`
         }
       },
       series: [

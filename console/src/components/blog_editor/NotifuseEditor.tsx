@@ -70,6 +70,7 @@ import { CodeBlockToolbar } from './toolbars/components'
 
 // --- Components ---
 import { EditorHeader } from './components/EditorHeader'
+import { createInertDiv } from '../../utils/safeHtml'
 
 // --- Lowlight Setup ---
 const lowlight = createLowlight(common)
@@ -168,7 +169,7 @@ function hastToHtml(node: HastNode): string {
  */
 function addSyntaxHighlightingToHTML(html: string, lowlightInstance: LowlightInstance): string {
   // Create a temporary DOM element to parse the HTML
-  const tempDiv = document.createElement('div')
+  const tempDiv = createInertDiv()
   tempDiv.innerHTML = html
 
   // Find all code blocks with language classes

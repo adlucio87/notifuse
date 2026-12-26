@@ -37,8 +37,7 @@ const StringPopoverInput: React.FC<StringPopoverInputProps> = ({
     if (isLiquidExpression(uri)) return true
 
     try {
-      new URL(uri)
-      return true
+      return !['javascript:', 'data:', 'vbscript:'].includes(new URL(uri).protocol)
     } catch {
       return false
     }

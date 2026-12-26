@@ -468,6 +468,7 @@ export const Preview = forwardRef<PreviewRef, PreviewProps>(
                     border: 'none'
                   }}
                   title={t`Email Preview`}
+                  sandbox=""
                 />
               </div>
             </div>

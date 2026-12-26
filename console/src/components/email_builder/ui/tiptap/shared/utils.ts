@@ -1,5 +1,6 @@
 import { getMarkRange, type Editor } from '@tiptap/react'
 import type { Mark, Node } from '@tiptap/pm/model'
+import { createInertDiv } from '../../../../../utils/safeHtml'
 
 // Extend the ChainedCommands type to include our custom command
 declare module '@tiptap/core' {
@@ -135,7 +136,7 @@ export const stripPlainSpans = (htmlContent: string): string => {
 
   try {
     // Use DOM parsing for accurate manipulation
-    const tempDiv = document.createElement('div')
+    const tempDiv = createInertDiv()
     tempDiv.innerHTML = htmlContent
 
     // Recursively process all span elements
@@ -181,7 +182,7 @@ export const convertBlockToInline = (htmlContent: string): string => {
 
   try {
     // Use DOM parsing for accurate conversion
-    const tempDiv = document.createElement('div')
+    const tempDiv = createInertDiv()
     tempDiv.innerHTML = htmlContent
 
     // List of block-level tags to convert to spans
@@ -261,7 +262,7 @@ export const processInlineContent = (htmlContent: string): string => {
 
   try {
     // Use DOM parsing for more accurate content extraction
-    const tempDiv = document.createElement('div')
+    const tempDiv = createInertDiv()
     tempDiv.innerHTML = htmlContent
 
     let processed = htmlContent
@@ -357,7 +358,7 @@ export const getInitialInlineContent = (content: string): string => {
     const processedContent = stripPlainSpans(content)
 
     // Parse the content to check for block elements
-    const tempDiv = document.createElement('div')
+    const tempDiv = createInertDiv()
     tempDiv.innerHTML = processedContent
 
     // Check if we have block elements that need conversion
@@ -388,7 +389,7 @@ export const getInitialInlineContent = (content: string): string => {
 
     // Ultimate fallback: extract just the text content
     try {
-      const tempDiv = document.createElement('div')
+      const tempDiv = createInertDiv()
       tempDiv.innerHTML = content
       const textOnly = tempDiv.textContent || tempDiv.innerText || ''
       return `<span data-inline-doc="">${textOnly}</span>`

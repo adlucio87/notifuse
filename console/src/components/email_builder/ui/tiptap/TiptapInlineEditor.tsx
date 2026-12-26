@@ -6,6 +6,7 @@ import { createInlineExtensions } from './shared/extensions'
 import { injectTiptapStyles } from './shared/styles'
 import { TiptapToolbar } from './components/TiptapToolbar'
 import { processInlineContent, prepareInlineContent, getInitialInlineContent } from './shared/utils'
+import { createInertDiv } from '../../../../utils/safeHtml'
 
 export const TiptapInlineEditor: React.FC<TiptapInlineEditorProps> = ({
   content = '',
@@ -76,7 +77,7 @@ export const TiptapInlineEditor: React.FC<TiptapInlineEditorProps> = ({
 
           // Fallback: try to extract just the text content
           try {
-            const tempDiv = document.createElement('div')
+            const tempDiv = createInertDiv()
             tempDiv.innerHTML = content
             const textOnly = tempDiv.textContent || tempDiv.innerText || ''
             const fallbackContent = `<span data-inline-doc="">${textOnly}</span>`
