@@ -1,5 +1,5 @@
 # Stage 1: Build the React frontend
-FROM node:22-alpine AS console-frontend-builder
+FROM node:24-alpine AS console-frontend-builder
 
 # Set working directory for the frontend
 WORKDIR /build/console
@@ -20,7 +20,7 @@ COPY console/ ./
 RUN npm run build
 
 # Stage 2: Build the notification center frontend
-FROM node:22-alpine AS notification-center-builder
+FROM node:24-alpine AS notification-center-builder
 
 # Set working directory for the notification center
 WORKDIR /build/notification_center
@@ -41,7 +41,7 @@ COPY notification_center/ ./
 RUN npm run build
 
 # Stage 2b: Build the web analytics browser SDK (embedded into the Go binary)
-FROM node:22-alpine AS web-analytics-sdk-builder
+FROM node:24-alpine AS web-analytics-sdk-builder
 
 WORKDIR /build/web_analytics_sdk
 
@@ -61,7 +61,7 @@ COPY config/config.go /build/config/config.go
 RUN npm run build
 
 # Stage 3: Build the Go binary (pure Go, no CGO needed)
-FROM golang:1.25-alpine AS backend-builder
+FROM golang:1.27-alpine AS backend-builder
 
 # Set working directory
 WORKDIR /build
@@ -92,7 +92,7 @@ ENV GOOS=linux
 RUN go build -ldflags="-s -w" -o /tmp/server ./cmd/api
 
 # Stage 4: Create the runtime container (Alpine for smaller image)
-FROM alpine:3.19
+FROM alpine:3.25
 
 # Add necessary runtime packages
 RUN apk add --no-cache \
